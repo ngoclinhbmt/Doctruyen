@@ -260,6 +260,9 @@ class ReaderService : Service(), TextToSpeech.OnInitListener {
                 // Giữ lại chương đang đọc, để bấm Đọc không tải lại link lỗi
                 chapter?.let { c -> setState { copy(url = c.url, title = c.title) } }
                 finishStory(e.message ?: "Hết truyện")
+            } catch (e: ChapterFetcher.QuotaExceededException) {
+                chapter?.let { c -> setState { copy(url = c.url, title = c.title) } }
+                finishStory(e.message ?: "Web báo hết lượt đọc hôm nay")
             } catch (e: ChapterFetcher.NoContentException) {
                 if (startIndex == 0 && autoplay && chapter != null && chapter?.nextUrl == url) {
                     chapter?.let { c -> setState { copy(url = c.url, title = c.title) } }
@@ -342,6 +345,8 @@ class ReaderService : Service(), TextToSpeech.OnInitListener {
             try {
                 return fetchOrSkip(url, allowSkip = advancing)
             } catch (e: ChapterFetcher.EndOfStoryException) {
+                throw e
+            } catch (e: ChapterFetcher.QuotaExceededException) {
                 throw e
             } catch (e: CancellationException) {
                 throw e

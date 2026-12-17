@@ -38,6 +38,22 @@ class Prefs(context: Context) {
         get() = sp.getStringSet("render_hosts", emptySet())?.toSet() ?: emptySet()
         set(v) = sp.edit().putStringSet("render_hosts", v).apply()
 
+    /** Số chương tối đa tải offline mỗi ngày (chừa lượt đọc của web cho việc nghe trực tiếp) */
+    var downloadDailyLimit: Int
+        get() = sp.getInt("dl_limit", 300)
+        set(v) = sp.edit().putInt("dl_limit", v.coerceIn(10, 5000)).apply()
+
+    private fun today(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    /** Số chương đã tải offline từ web trong hôm nay */
+    val downloadedToday: Int
+        get() = if (sp.getString("dl_date", "") == today()) sp.getInt("dl_count", 0) else 0
+
+    fun addDownloadedToday() {
+        sp.edit().putString("dl_date", today()).putInt("dl_count", downloadedToday + 1).apply()
+    }
+
     fun saveProgress(url: String, index: Int, title: String) {
         sp.edit().putString("url", url).putInt("index", index).putString("title", title).apply()
     }

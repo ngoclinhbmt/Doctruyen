@@ -71,6 +71,23 @@ object Library {
         shelfFile = File(dir, "ngan_tu.json")
         offlineRoot = File(dir, "offline").apply { mkdirs() }
         books.value = loadShelf()
+        Thread({ cleanupBadOffline() }, "DocTruyen-cleanup").start()
+    }
+
+    /**
+     * Xoá các chương đã lưu nhầm trang báo hết lượt ("Bạn chỉ được đọc 1500 chương…")
+     * hoặc trang chỉ có một câu lặp lại, để lần sau tải lại đúng nội dung.
+     */
+    private fun cleanupBadOffline() {
+        val root = offlineRoot ?: return
+        var removed = 0
+        root.walkTopDown().filter { it.isFile && it.name.endsWith(".json") }.forEach { f ->
+            val ch = readChapter(f, f.name.endsWith(".v.json")) ?: return@forEach
+            if (ChapterFetcher.isQuotaPage(ch.paragraphs) || ChapterFetcher.isRepeatedJunk(ch.paragraphs)) {
+                if (f.delete()) removed++
+            }
+        }
+        if (removed > 0) android.util.Log.i("DocTruyen", "Đã xoá $removed chương lưu nhầm trang lỗi")
     }
 
     private fun loadShelf(): List<Book> = runCatching {

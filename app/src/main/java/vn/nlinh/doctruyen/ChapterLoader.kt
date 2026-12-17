@@ -30,6 +30,8 @@ class ChapterLoader(private val context: Context, private val webLoader: WebPage
                 return withContext(Dispatchers.IO) { ChapterFetcher.fetch(url, cookie, ua) }
             } catch (e: ChapterFetcher.EndOfStoryException) {
                 throw e
+            } catch (e: ChapterFetcher.QuotaExceededException) {
+                throw e // hết lượt: không thử lại, không mở trình duyệt ẩn (tốn thêm lượt)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ChapterFetcher.NoContentException) {

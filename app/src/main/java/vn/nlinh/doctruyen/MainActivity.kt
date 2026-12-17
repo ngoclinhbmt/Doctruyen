@@ -333,11 +333,42 @@ class MainActivity : AppCompatActivity() {
             options.add("Từ chương đang đọc (${ChapterFetcher.guessTitleFromUrl(book.chapterUrl)}) đến hết" to book.chapterUrl)
         }
         options.add("Từ chương 1 đến hết" to first)
+        val limit = prefs.downloadDailyLimit
+        options.add("⚙ Giới hạn tải mỗi ngày: $limit chương (hôm nay đã tải ${prefs.downloadedToday}) – bấm để đổi" to "")
         MaterialAlertDialogBuilder(this)
             .setTitle("Tải offline: ${book.title}")
             .setItems(options.map { it.first }.toTypedArray()) { _, which ->
+                if (options[which].second.isEmpty()) {
+                    askDailyLimit(book)
+                    return@setItems
+                }
                 DownloadService.start(this, book.id, options[which].second)
                 toast("Bắt đầu tải. Xem tiến độ ở thanh thông báo hoặc trong Ngăn tủ.")
+            }
+            .setNegativeButton("Huỷ", null)
+            .show()
+    }
+
+    /** Đổi số chương tối đa được tải offline mỗi ngày (chừa lượt đọc của web) */
+    private fun askDailyLimit(book: Book) {
+        val input = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(prefs.downloadDailyLimit.toString())
+            setSelectAllOnFocus(true)
+        }
+        val box = android.widget.FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(input)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Giới hạn tải offline mỗi ngày")
+            .setMessage("Web như tusach247 chỉ cho đọc một số chương mỗi ngày; chương tải offline cũng bị tính. " +
+                "Đặt thấp hơn giới hạn của web để luôn còn lượt nghe trực tiếp (10–5000).")
+            .setView(box)
+            .setPositiveButton("Lưu") { _, _ ->
+                input.text.toString().toIntOrNull()?.let { prefs.downloadDailyLimit = it }
+                toast("Giới hạn mới: ${prefs.downloadDailyLimit} chương/ngày")
+                askDownload(book)
             }
             .setNegativeButton("Huỷ", null)
             .show()

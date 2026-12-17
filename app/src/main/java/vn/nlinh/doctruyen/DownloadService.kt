@@ -148,10 +148,17 @@ class DownloadService : Service() {
                 url = existing.nextUrl
                 continue
             }
+            val prefs = Prefs(this)
+            if (prefs.downloadedToday >= prefs.downloadDailyLimit) {
+                result = "Đã tải đủ ${prefs.downloadDailyLimit} chương hôm nay (giới hạn tự đặt, để chừa lượt đọc của web). " +
+                    "Mai bấm ⬇ Tải offline để tải tiếp"
+                break
+            }
             report(bookId, "Đang tải: ${ChapterFetcher.guessTitleFromUrl(url)} · đã tải thêm $saved chương")
             try {
                 val ch = loader.fetch(url)
                 Library.saveOffline(ch)
+                prefs.addDownloadedToday()
                 saved++
                 fails = 0
                 lastTitle = ch.title
@@ -162,6 +169,11 @@ class DownloadService : Service() {
                 throw e
             } catch (e: ChapterFetcher.EndOfStoryException) {
                 result = "Đã tải hết"
+                break
+            } catch (e: ChapterFetcher.QuotaExceededException) {
+                // Không thử lại: mỗi lần thử lại cũng tốn lượt của web
+                result = "Web báo hết lượt đọc hôm nay, dừng ở ${ChapterFetcher.guessTitleFromUrl(url)}. " +
+                    "Mai bấm ⬇ Tải offline để tải tiếp"
                 break
             } catch (e: Exception) {
                 fails++

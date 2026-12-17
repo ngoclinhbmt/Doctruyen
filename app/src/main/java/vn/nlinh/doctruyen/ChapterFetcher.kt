@@ -54,6 +54,26 @@ object ChapterFetcher {
     /** Tải được trang nhưng không thấy nội dung (web chặn / cần JavaScript / cấu trúc lạ). */
     class NoContentException(msg: String) : Exception(msg)
 
+    /** Web báo đã hết lượt đọc trong ngày (vd tusach247: "Bạn chỉ được đọc 1500 chương trên 1 ngày") */
+    class QuotaExceededException(msg: String) : Exception(msg)
+
+    private val QUOTA_RE = Regex(
+        "(?i)(chỉ được đọc\\s*[\\d.,]+\\s*chương|hết lượt (đọc|xem)|" +
+            "vượt quá (số chương|giới hạn)|đạt giới hạn (đọc|số chương)|giới hạn\\s*[\\d.,]+\\s*chương)"
+    )
+
+    /** Các đoạn này là trang báo hết lượt (không phải nội dung truyện)? */
+    fun isQuotaPage(paragraphs: List<String>): Boolean {
+        val hits = paragraphs.count { QUOTA_RE.containsMatchIn(it) }
+        if (hits == 0) return false
+        val total = paragraphs.sumOf { it.length }
+        return total < 2000 || hits * 2 >= paragraphs.size
+    }
+
+    /** Trang lỗi: chỉ có 1–2 câu lặp đi lặp lại */
+    fun isRepeatedJunk(paragraphs: List<String>): Boolean =
+        paragraphs.size >= 3 && paragraphs.map { it.lowercase() }.distinct().size <= 2
+
     /** Thư mục lưu trang vừa tải để gửi báo lỗi. */
     @Volatile var debugDir: java.io.File? = null
 
@@ -97,6 +117,18 @@ object ChapterFetcher {
             if (rendered.sumOf { it.length } >= domLen * 0.5 && rendered.sumOf { it.length } >= 150) {
                 chapter = chapter.copy(paragraphs = rendered, visualOrder = true)
             }
+        }
+        // Trang báo hết lượt đọc trong ngày → không phải nội dung, không được đọc / lưu
+        if (isQuotaPage(chapter.paragraphs) ||
+            (chapter.paragraphs.sumOf { it.length } < 2000 && QUOTA_RE.containsMatchIn(Jsoup.parse(html).text()))
+        ) {
+            throw QuotaExceededException(
+                "${Library.hostOf(url).ifBlank { "web" }}: app đã hết lượt đọc hôm nay (web giới hạn số chương mỗi ngày). " +
+                    "Chương đã tải offline vẫn nghe được; mai đọc tiếp."
+            )
+        }
+        if (isRepeatedJunk(chapter.paragraphs)) {
+            throw NoContentException("trang lỗi: chỉ có một câu lặp lại")
         }
         // Web đã bật "đọc theo thứ tự hiển thị": không chấp nhận thứ tự HTML (có thể lộn xộn)
         if (requireVisual && !chapter.visualOrder) {
